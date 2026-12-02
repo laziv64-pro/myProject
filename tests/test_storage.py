@@ -1,24 +1,31 @@
 import pytest
 
+from vpn_analyzer.domain.models import Protocol
+from vpn_analyzer.ingestion.uri_parser import parse_node_uri
+from vpn_analyzer.security.secrets import SecretCipher
 from vpn_analyzer.storage.database import connect, initialize_database
 from vpn_analyzer.storage.repository import Repository
 
 
-def test_database_initializes_and_persists_without_plaintext_secrets(tmp_path):
+def test_database_initializes_and_secure_repository_encrypts_secrets(tmp_path):
     path = tmp_path / "state" / "analyzer.sqlite3"
     initialize_database(path)
+    cipher = SecretCipher(SecretCipher.generate_key())
     with connect(path) as db:
         repo = Repository(db)
-        source_id = repo.add_source("primary", b"encrypted-subscription")
-        node_id = repo.add_node(
-            source_id=source_id, protocol="vless", host="example.net", port=443,
-            credential_ciphertext=b"encrypted-credential", name="edge",
-            fingerprint="sha256:unique-test",
+        source_id = repo.add_source_secret("primary", "https://feed.example/sub?token=secret", cipher)
+        node = parse_node_uri("trojan://node-password@example.net:8443#edge")
+        node_id = repo.add_node_secret(
+            node, source_id=source_id, fingerprint="sha256:unique-test", cipher=cipher,
         )
-        assert repo.list_nodes()[0]["id"] == node_id
+        row = db.execute("SELECT url_ciphertext FROM sources WHERE id=?", (source_id,)).fetchone()
+        assert cipher.decrypt_text(bytes(row[0])) == "https://feed.example/sub?token=secret"
+        stored = db.execute(
+            "SELECT credential_ciphertext FROM nodes WHERE id=?", (node_id,)
+        ).fetchone()
+        assert cipher.decrypt_text(bytes(stored[0])) == "node-password"
+        assert b"node-password" not in bytes(stored[0])
         assert repo.list_nodes()[0]["name"] == "edge"
-        row = db.execute("SELECT credential_ciphertext FROM nodes WHERE id=?", (node_id,)).fetchone()
-        assert bytes(row[0]) == b"encrypted-credential"
 
 
 def test_repository_rejects_unsupported_protocol(tmp_path):
