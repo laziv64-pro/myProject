@@ -4,7 +4,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS sources (
@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS nodes (
     credential_ciphertext BLOB NOT NULL,
     name TEXT NOT NULL DEFAULT '',
     fingerprint TEXT NOT NULL UNIQUE,
+    parameters_json TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_seen_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -41,12 +42,17 @@ CREATE TABLE IF NOT EXISTS probe_results (
     scan_run_id INTEGER NOT NULL REFERENCES scan_runs(id) ON DELETE CASCADE,
     node_id INTEGER NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
     state TEXT NOT NULL CHECK (state IN ('queued', 'partial', 'passed', 'failed', 'blocked')),
+    runner TEXT NOT NULL DEFAULT 'unknown',
     dns_ms REAL,
     tcp_ms REAL,
     handshake_ms REAL,
+    latency_ms REAL,
     http_status INTEGER,
+    tunnel_handshake_ok INTEGER CHECK (tunnel_handshake_ok IN (0, 1) OR tunnel_handshake_ok IS NULL),
+    tls_handshake_ok INTEGER CHECK (tls_handshake_ok IN (0, 1) OR tls_handshake_ok IS NULL),
+    http_ok INTEGER CHECK (http_ok IN (0, 1) OR http_ok IS NULL),
     download_bps INTEGER,
-    ip_family TEXT,
+    ip_family TEXT CHECK (ip_family IN ('ipv4', 'ipv6') OR ip_family IS NULL),
     error_category TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -63,10 +69,11 @@ CREATE TABLE IF NOT EXISTS audit_events (
 
 def connect(database_path: str | Path) -> sqlite3.Connection:
     """Open a connection with foreign keys and a bounded lock wait."""
-    path = Path(database_path)
-    if str(path) != ":memory:":
+    raw_path = str(database_path)
+    path = Path(raw_path)
+    if raw_path != ":memory:":
         path.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(str(path), timeout=10.0)
+    connection = sqlite3.connect(raw_path, timeout=10.0)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
     connection.execute("PRAGMA busy_timeout = 10000")
@@ -74,9 +81,10 @@ def connect(database_path: str | Path) -> sqlite3.Connection:
 
 
 def initialize_database(database_path: str | Path) -> None:
-    """Create the initial schema; fail closed on a newer schema version."""
-    with connect(database_path) as connection:
-        version = connection.execute("PRAGMA user_version").fetchone()[0]
+    """Create or migrate the schema; reject database versions newer than this app."""
+    connection = connect(database_path)
+    try:
+        version = int(connection.execute("PRAGMA user_version").fetchone()[0])
         if version > SCHEMA_VERSION:
             raise RuntimeError(
                 f"database schema {version} is newer than supported {SCHEMA_VERSION}"
@@ -84,3 +92,30 @@ def initialize_database(database_path: str | Path) -> None:
         if version == 0:
             connection.executescript(_SCHEMA)
             connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            connection.commit()
+            return
+        if version == 1:
+            # SQLite ALTER TABLE ADD COLUMN preserves existing rows and defaults.
+            with connection:
+                connection.execute(
+                    "ALTER TABLE nodes ADD COLUMN parameters_json TEXT NOT NULL DEFAULT '{}'"
+                )
+                connection.execute(
+                    "ALTER TABLE probe_results ADD COLUMN runner TEXT NOT NULL DEFAULT 'unknown'"
+                )
+                connection.execute("ALTER TABLE probe_results ADD COLUMN latency_ms REAL")
+                connection.execute(
+                    "ALTER TABLE probe_results ADD COLUMN tunnel_handshake_ok INTEGER "
+                    "CHECK (tunnel_handshake_ok IN (0, 1) OR tunnel_handshake_ok IS NULL)"
+                )
+                connection.execute(
+                    "ALTER TABLE probe_results ADD COLUMN tls_handshake_ok INTEGER "
+                    "CHECK (tls_handshake_ok IN (0, 1) OR tls_handshake_ok IS NULL)"
+                )
+                connection.execute(
+                    "ALTER TABLE probe_results ADD COLUMN http_ok INTEGER "
+                    "CHECK (http_ok IN (0, 1) OR http_ok IS NULL)"
+                )
+                connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    finally:
+        connection.close()

@@ -83,3 +83,39 @@ Runner намеренно отклоняет:
 - VLESS TLS, VLESS REALITY, Trojan TLS на контролируемых тестовых серверах;
 - работу DNS pinning и IPv4/IPv6 маршрутов на реальной сети Debian 13;
 - права временных файлов и systemd sandbox policy.
+
+## Интеграция с SQLite и общий диагностический сервис
+
+Узлы, добавленные через `Repository.add_node_secret()`, теперь сохраняют в SQLite не только зашифрованный credential, но и строковые URI-параметры (`type`, `security`, `sni`, `flow`, `pbk`, `sid`, транспортные параметры). Credential остаётся Fernet ciphertext; при диагностике он расшифровывается только в памяти.
+
+Сервис `vpn_analyzer.services.diagnostics.DiagnosticService` принимает `node_id`, загружает узел через `Repository.load_node_secret()`, выбирает движок по протоколу, запускает проверку и сохраняет единый результат в `probe_results` и `scan_runs`.
+
+CLI:
+
+```bash
+vpn-analyzer nodes
+vpn-analyzer check-node 17
+```
+
+Узнать ID можно командой `vpn-analyzer nodes`. Выходной JSON включает state, protocol, credential-free endpoint, runner, флаги SOCKS/TLS/HTTP, HTTP status, latency, IP family и безопасную категорию ошибки. Credential, SOCKS password, полный URI и временный конфиг в результат не включаются.
+
+Локальный API:
+
+```http
+POST /nodes/17/diagnostics
+```
+
+Endpoint требует одновременно loopback-клиента и заголовок `Authorization: Bearer <VPN_ANALYZER_API_TOKEN>`. Без настроенного `VPN_ANALYZER_API_TOKEN` API-проверка отключена. Токен должен быть случайным (не менее 32 байт энтропии) и храниться в `.env` с правами `0600`. Не публикуйте его через внешний reverse proxy или публичный ingress. Системный unit слушает только `127.0.0.1`.
+
+Единые состояния:
+
+- `passed`: SOCKS CONNECT, TLS HTTPS probe и HTTP 2xx успешны.
+- `blocked`: конфигурация или адрес отклонены security policy.
+- `failed`: движок/проверка завершились ошибкой.
+- `partial`: для протокола ещё нет реализованного runner. Сейчас это относится к Hysteria2/sing-box.
+
+## Миграция хранилища
+
+Версия SQLite schema увеличена с 1 до 2. Миграция добавляет `nodes.parameters_json` и диагностические поля (`runner`, `latency_ms`, handshake flags, `http_ok`, `ip_family`). Существующие записи сохраняются. У старых node rows URI-параметры ранее не сохранялись, поэтому при миграции им назначается пустой объект `{}`. Для старых VLESS узлов нужно повторно импортировать подписку, чтобы восстановить TLS/REALITY/transport параметры.
+
+Миграция не меняет и не расшифровывает существующий credential ciphertext. Перед обновлением всё равно рекомендуется сделать копию SQLite и файла ключа шифрования.

@@ -37,3 +37,11 @@ DNS ответы с private, loopback, link-local, reserved, multicast и unspec
 - Список глобальных адресов определяется библиотекой ipaddress и таблицами адресов установленной версии Python.
 - Загрузчик не решает проблему компрометации доверенного публичного сервера подписки и не проверяет безопасность самих VPN-конфигураций.
 - Нужны дополнительные тесты на Debian 13, проверка поведения IPv6 в реальной сети, fuzzing и security review перед production.
+
+## Диагностический процесс
+
+- Node credential загружается из `credential_ciphertext` через `Repository.load_node_secret()` и расшифровывается только в памяти.
+- URI-параметры транспорта и security записываются в `parameters_json`; этот объект не содержит UUID/password credential, но может содержать параметры протокольного обмена и должен считаться конфигурационными данными.
+- Диагностический результат содержит только `safe_endpoint`, статус, HTTP-код, latency, IP family и безопасный `error_category`. Полный URI, credentials, временная конфигурация Xray и SOCKS username/password не возвращаются и не логируются.
+- API `POST /nodes/{id}/diagnostics` принимает запросы только с loopback address и валидным `Authorization: Bearer ...`. Без `VPN_ANALYZER_API_TOKEN` endpoint отключён. Используйте случайный токен и храните его в `.env` с правами `0600`. Не публиковать endpoint наружу через reverse proxy.
+- Schema v1 → v2 migration добавляет параметры узлов и поля результатов. Старые записи не могут восстановить ранее не сохранявшиеся TLS/REALITY параметрические значения; старые VLESS subscriptions необходимо импортировать повторно.

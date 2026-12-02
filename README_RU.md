@@ -11,7 +11,7 @@
 - Безопасная загрузка HTTPS подписок с DNS pinning, запретом redirects и ограничением размера.
 - Хранение источников, узлов, результатов проверок и истории в SQLite.
 - Xray runner для VLESS/Trojan: временный конфиг, проверка `xray run -test`, локальный SOCKS5, SOCKS CONNECT, TLS и HTTP GET через туннель.
-- Hysteria2 runner на sing-box, адаптивная диагностика, scheduler, Web UI и 3x-ui adapter остаются следующими этапами.
+- Общий диагностический сервис читает узлы из SQLite, расшифровывает credential только в памяти, сохраняет унифицированный результат и вызывается через CLI или локальный loopback API. Hysteria2/sing-box, scheduler, Web UI и 3x-ui adapter остаются следующими этапами.
 - Разделение оценки доступности/качества и оценки конфигурационных рисков.
 - Подготовка preview перед любым изменением конфигурации 3x-ui.
 
@@ -66,13 +66,31 @@ chmod 600 .env
 vpn-analyzer --help
 ```
 
+## Диагностика узла из SQLite
+
+Список узлов:
+
+```bash
+vpn-analyzer nodes
+```
+
+Полная проверка одного VLESS/Trojan узла:
+
+```bash
+vpn-analyzer check-node 17
+```
+
+Команда выводит JSON с единым результатом и завершает работу с кодом 2, если статус не `passed`. HTTPS probe endpoint и binary path настраиваются в `.env`. Локальный API предоставляет `POST /nodes/{id}/diagnostics` только loopback-клиентам с Bearer token `VPN_ANALYZER_API_TOKEN`; без токена endpoint отключён. Не публикуйте его через публичный reverse proxy.
+
+Hysteria2 пока получает статус `partial` (`runner_not_implemented`) до добавления sing-box runner. При миграции SQLite v1 → v2 старые узлы сохраняются, но у них нет URI-параметров, не записывавшихся прежней версией; старые VLESS узлы нужно повторно импортировать из подписки для восстановления TLS/REALITY и transport-параметров.
+
 ## Проверка
 
 ```bash
 pytest
 ```
 
-Тесты кода добавляются по мере реализации. На текущем этапе не подтверждены runtime-проверка Xray на Debian 13 и живые подключения к реальным VLESS/Trojan серверам. См. `docs/XRAY_RUNNER.md`, `docs/SECURITY.md`, `docs/ARCHITECTURE.md` и `docs/3X_UI_INTEGRATION.md`.
+Проверки GitHub Actions охватывают unit/integration tests с тестовыми runner-объектами. На текущем этапе не подтверждены runtime-проверка Xray на Debian 13 и живые подключения к реальным VLESS/Trojan серверам. См. `docs/XRAY_RUNNER.md`, `docs/SECURITY.md`, `docs/ARCHITECTURE.md` и `docs/3X_UI_INTEGRATION.md`.
 
 ## Лицензия
 

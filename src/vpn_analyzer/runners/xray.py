@@ -31,6 +31,10 @@ class XrayRunError(RuntimeError):
     """Safe-to-display runner or probe error."""
 
 
+class XrayPolicyError(XrayRunError):
+    """Configuration or destination rejected by the runner safety policy."""
+
+
 @dataclass(frozen=True, slots=True)
 class ProcessLimits:
     memory_limit_mb: int = 768
@@ -77,8 +81,8 @@ _FINGERPRINT = re.compile(r"^[a-zA-Z0-9_-]{1,32}$")
 _ALPN = re.compile(r"^[A-Za-z0-9._/-]{1,32}$")
 
 
-def _error(message: str) -> XrayRunError:
-    return XrayRunError(message)
+def _error(message: str) -> XrayPolicyError:
+    return XrayPolicyError(message)
 
 
 def _safe_host(value: str, *, field_name: str) -> str:
@@ -612,6 +616,7 @@ class XraySession:
         self.startup_timeout = startup_timeout
         self.limits = limits
         self.socks_port: int | None = None
+        self.server_ip_family: str | None = None
         self._socks_credentials = (
             secrets.token_urlsafe(18), secrets.token_urlsafe(32)
         )
@@ -625,6 +630,9 @@ class XraySession:
             raise XrayRunError("Xray must never be started as root")
         binary = _validate_binary(self.binary_path)
         pinned = resolve_public_host(self.node.host, self.node.port)
+        self.server_ip_family = (
+            "ipv6" if ipaddress.ip_address(pinned).version == 6 else "ipv4"
+        )
         self.socks_port = _reserve_local_port()
         config = build_xray_config(
             self.node,
@@ -700,8 +708,14 @@ class XraySession:
                 self.socks_port, target.address, target.port, timeout,
                 self._socks_credentials,
             )
-        except XrayRunError as exc:
-            return XrayProbeResult(False, False, False, None, None, str(exc))
+        except XrayPolicyError:
+            return XrayProbeResult(
+                False, False, False, None, None, "probe_policy_blocked"
+            )
+        except XrayRunError:
+            return XrayProbeResult(
+                False, False, False, None, None, "probe_precondition_failed"
+            )
         except (OSError, socket.timeout):
             return XrayProbeResult(False, False, False, None, None, "proxy_connect_failed")
 
