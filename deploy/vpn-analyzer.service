@@ -1,0 +1,27 @@
+[Unit]
+Description=VPN Subscription Analyzer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vpn-analyzer
+Group=vpn-analyzer
+WorkingDirectory=/opt/vpn-analyzer
+EnvironmentFile=/etc/vpn-analyzer/vpn-analyzer.env
+ExecStart=/opt/vpn-analyzer/.venv/bin/uvicorn vpn_analyzer.api.app:app --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/vpn-analyzer /var/log/vpn-analyzer
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryMax=512M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target
