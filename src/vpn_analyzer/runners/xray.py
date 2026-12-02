@@ -180,6 +180,8 @@ def build_xray_config(
         raise _error("Xray runner supports VLESS and Trojan only")
     if not 1 <= socks_port <= 65535:
         raise _error("invalid local SOCKS port")
+    if not 1 <= node.port <= 65535:
+        raise _error("invalid node port")
     secret = _credential(node)
     params = dict(node.parameters or {})
     if any(not isinstance(k, str) or not isinstance(v, str) for k, v in params.items()):
@@ -521,7 +523,12 @@ def _wait_for_socks(
 
 
 def _probe_target(url: str) -> _ProbeTarget:
-    if not isinstance(url, str) or not url or any(ord(ch) < 32 or ord(ch) == 127 for ch in url):
+    if (
+        not isinstance(url, str)
+        or not url
+        or len(url) > 4096
+        or any(ord(ch) < 32 or ord(ch) == 127 for ch in url)
+    ):
         raise XrayRunError("probe_url_invalid")
     try:
         parsed = urlsplit(url)
@@ -560,7 +567,7 @@ def _open_socks_tunnel(
             address_field = b"\x04" + address.packed
         sock.sendall(b"\x05\x01\x00" + address_field + target_port.to_bytes(2, "big"))
         response = _recv_exact(sock, 4)
-        if response[0] != 5:
+        if response[0] != 5 or response[2] != 0:
             raise XrayRunError("socks_protocol_error")
         if response[1] != 0:
             raise XrayRunError("proxy_tunnel_rejected")
@@ -612,8 +619,8 @@ class XraySession:
         self._process: subprocess.Popen[bytes] | None = None
 
     def __enter__(self) -> "XraySession":
-        if os.name != "posix" or not hasattr(os, "geteuid"):
-            raise XrayRunError("Xray runner requires Linux/POSIX")
+        if sys.platform != "linux" or os.name != "posix" or not hasattr(os, "geteuid"):
+            raise XrayRunError("Xray runner requires Linux")
         if os.geteuid() == 0:
             raise XrayRunError("Xray must never be started as root")
         binary = _validate_binary(self.binary_path)

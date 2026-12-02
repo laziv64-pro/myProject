@@ -35,8 +35,8 @@ def test_local_socks_requires_random_credentials():
     assert config["inbounds"][0]["listen"] == "127.0.0.1"
     assert settings["auth"] == "password"
     assert len(settings["users"]) == 1
-    assert settings["accounts"][0]["user"]
-    assert settings["accounts"][0]["pass"]
+    assert settings["users"][0]["user"]
+    assert settings["users"][0]["pass"]
     assert settings["udp"] is False
 
 

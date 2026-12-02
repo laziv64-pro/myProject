@@ -13,7 +13,7 @@
 - Xray не запускается от root. Запуск идёт без shell, с очищенным окружением, в отдельной process group.
 - Child-launcher перед `execve()` включает `PR_SET_NO_NEW_PRIVS`, `RLIMIT_CPU`, `RLIMIT_NOFILE`, `RLIMIT_FSIZE` и `RLIMIT_CORE=0`. Для Go runtime задаётся мягкий предел `GOMEMLIMIT`, а `GOMAXPROCS=1`.
 - DNS-ответы адреса узла и HTTP probe проверяются: каждый ответ должен быть публичным. В конфигурацию Xray подставляется выбранный числовой IP, чтобы не выполнять повторное DNS-разрешение адреса узла внутри Xray.
-- После старта проверяется локальный SOCKS handshake. Затем `probe()` выполняет SOCKS CONNECT, проверенный TLS handshake до HTTPS probe endpoint и HTTP GET через туннель.
+- После старта проверяется локальный SOCKS5 username/password handshake. Затем `probe()` выполняет SOCKS CONNECT, проверенный TLS handshake до HTTPS probe endpoint и HTTP GET через туннель.
 
 ## Использование
 
@@ -23,7 +23,7 @@ from vpn_analyzer.runners.xray import XrayCoreRunner
 
 node = parse_node_uri(
     "vless://UUID@vpn.example.net:443?type=tcp&security=reality"
-    "&sni=www.example.net&pbk=BASE64URL_PUBLIC_KEY&sid=0123456789abcdef"
+    "&sni=www.example.net&pbk=BASE64URL_PUBLIC_KEY&sid=0123456789abcdef&fp=chrome"
 )
 
 runner = XrayCoreRunner(binary_path="/usr/local/bin/xray")
