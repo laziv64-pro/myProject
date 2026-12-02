@@ -4,8 +4,12 @@
 - [x] Базовые типы и первичный разбор VLESS/Trojan/Hysteria2 URI.
 - [x] Декодирование текстовой/base64 подписки с лимитом размера.
 - [x] Первичные unit tests для парсера и подписки.
-- [ ] Проверка подписочных URL с SSRF/DNS rebinding защитой и безопасным HTTP transport.
-- [ ] SQLite schema, миграции, repository и redaction секретов.
+- [x] Fernet encryption helper для секретов и CLI keygen.
+- [x] HTTPS subscription fetcher: проверка URL, DNS pinning, запрет redirects, timeout и body size limit.
+- [x] Начальные unit tests для encryption и SSRF/DNS rebinding policy.
+- [x] SQLite schema и repository scaffold (секреты передаются уже зашифрованными).
+- [ ] Интеграция encryption с persistence/service layer и безопасная ротация ключей.
+- [ ] SSRF hardening: fuzzing URL parser, тесты на Debian 13 и реальная IPv4/IPv6 проверка resolver pinning.
 - [ ] Xray-core runner: временный config, sandbox, SOCKS listener, handshake + HTTP probe.
 - [ ] sing-box runner для Hysteria2 с теми же гарантиями.
 - [ ] Измерения DNS, IPv4/IPv6, latency, throughput и стабильности.
