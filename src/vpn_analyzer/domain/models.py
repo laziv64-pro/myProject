@@ -1,5 +1,4 @@
 """Domain types; credentials are excluded from repr output."""
-
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -21,4 +20,6 @@ class Node:
 
     @property
     def safe_endpoint(self) -> str:
-        return f"{self.protocol.value}://{self.host}:{self.port}"
+        """Return a credential-free endpoint, correctly formatting IPv6 literals."""
+        host = f"[{self.host}]" if ":" in self.host else self.host
+        return f"{self.protocol.value}://{host}:{self.port}"

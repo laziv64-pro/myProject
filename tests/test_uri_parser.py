@@ -24,9 +24,31 @@ def test_parse_hy2_alias():
     assert node.protocol is Protocol.HYSTERIA2
 
 
-def test_reject_unsupported_scheme():
+def test_ipv6_endpoint_is_bracketed():
+    node = parse_node_uri("vless://id@[2001:db8::1]:443")
+    assert node.host == "2001:db8::1"
+    assert node.safe_endpoint == "vless://[2001:db8::1]:443"
+
+
+def test_hostname_is_normalized():
+    node = parse_node_uri("trojan://secret@EXAMPLE.NET.:443")
+    assert node.host == "example.net"
+
+
+@pytest.mark.parametrize("uri", [
+    "ss://secret@example.net:443",
+    "vless://id@example.net",
+    "vless://id@example.net:0",
+    "vless://id@example.net:65536",
+    "vless://@example.net:443",
+    "vless://id@example.net:443?type=tcp&type=ws",
+    "vless://id@bad_host:443",
+    "vless://id@127.0.0.1:99999",
+    "vless://id:password@example.net:443",
+])
+def test_reject_invalid_or_unsupported_uri(uri):
     with pytest.raises(NodeParseError):
-        parse_node_uri("ss://secret@example.net:443")
+        parse_node_uri(uri)
 
 
 def test_credentials_are_not_in_repr():
